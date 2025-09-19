@@ -133,6 +133,8 @@ suite("S3 Client Tests", () => {
             return "";
           case "secretAccessKey":
             return "";
+          case "allowHttp":
+            return false;
           default:
             return defaultValue;
         }
