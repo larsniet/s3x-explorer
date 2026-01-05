@@ -63,6 +63,26 @@
           "type": "number",
           "default": 10485760,
           "description": "Max object size (bytes) to open directly in editor."
+        },
+        "s3x.customDomain": {
+          "type": "string",
+          "default": "",
+          "description": "Custom domain for public URLs (e.g., https://cdn.example.com). Leave empty to use endpoint URL."
+        },
+        "s3x.includeBucketInPublicUrl": {
+          "type": "boolean",
+          "default": true,
+          "description": "Include bucket name in public URLs."
+        },
+        "s3x.uploadFileNameTemplate": {
+          "type": "string",
+          "default": "${fileName}${extName}",
+          "description": "Template for uploaded file names.\n\nVariables: \n - ${fileName} (name without extension)\n - ${extName} (extension with dot)\n - ${date} (YYYY-MM-DD)\n - ${dateTime} (YYYY-MM-DD-HH-MM-SS).\nExamples:\n${fileName}-${date}${extName} → photo-2025-12-14.jpg"
+        },
+        "s3x.pasteFileNameTemplate": {
+          "type": "string",
+          "default": "image-${dateTime}.${ext}",
+          "description": "Template for pasted file names (from clipboard).\n\nVariables: \n - ${date} (YYYY-MM-DD)\n - ${dateTime} (YYYY-MM-DD-HH-MM-SS)\n - ${timestamp} (Unix timestamp)\n - ${ext} (auto-detected file extension: png, jpg, gif, bmp, tiff, etc.).\nExamples:\nfile-${dateTime}.${ext} → file-2025-12-14-15-30-45.jpg"
         }
       }
     },
@@ -72,7 +92,9 @@
           "id": "s3xExplorer",
           "name": "S3/R2 Explorer",
           "icon": "$(cloud)",
-          "visibility": "visible"
+          "visibility": "visible",
+          "type": "tree",
+          "dragAndDrop": true
         }
       ]
     },
@@ -128,6 +150,16 @@
         "icon": "$(copy)"
       },
       {
+        "command": "s3x.cut",
+        "title": "Cut",
+        "icon": "$(scissors)"
+      },
+      {
+        "command": "s3x.paste",
+        "title": "Paste",
+        "icon": "$(clippy)"
+      },
+      {
         "command": "s3x.move",
         "title": "Move",
         "icon": "$(arrow-right)"
@@ -138,9 +170,19 @@
         "icon": "$(link)"
       },
       {
-        "command": "s3x.search",
-        "title": "Search in Bucket",
-        "icon": "$(search)"
+        "command": "s3x.publicUrl",
+        "title": "Generate Public URL",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "s3x.filterTree",
+        "title": "Filter Tree View",
+        "icon": "$(filter)"
+      },
+      {
+        "command": "s3x.clearFilter",
+        "title": "Clear Filter",
+        "icon": "$(clear-all)"
       },
       {
         "command": "s3x.showMetadata",
@@ -176,6 +218,11 @@
         "command": "s3x.openFile",
         "title": "Open File",
         "icon": "$(file)"
+      },
+      {
+        "command": "s3x.pasteUpload",
+        "title": "S3: Paste Upload",
+        "icon": "$(clippy)"
       }
     ],
     "menus": {
@@ -186,14 +233,19 @@
           "group": "navigation@1"
         },
         {
-          "command": "s3x.configure",
+          "command": "s3x.filterTree",
           "when": "view == s3xExplorer",
           "group": "navigation@2"
         },
         {
-          "command": "s3x.search",
+          "command": "s3x.clearFilter",
+          "when": "view == s3xExplorer && s3x.filterActive",
+          "group": "navigation@3"
+        },
+        {
+          "command": "s3x.configure",
           "when": "view == s3xExplorer",
-          "group": "1_search"
+          "group": "navigation@4"
         },
         {
           "command": "s3x.smokeTest",
@@ -223,6 +275,11 @@
           "group": "2_new@3"
         },
         {
+          "command": "s3x.pasteUpload",
+          "when": "view == s3xExplorer && (viewItem == bucket || viewItem == prefix)",
+          "group": "2_new@4"
+        },
+        {
           "command": "s3x.download",
           "when": "view == s3xExplorer && viewItem == object",
           "group": "3_actions@1"
@@ -234,13 +291,23 @@
         },
         {
           "command": "s3x.copy",
-          "when": "view == s3xExplorer && viewItem == object",
+          "when": "view == s3xExplorer && (viewItem == object || viewItem == prefix)",
           "group": "3_actions@3"
+        },
+        {
+          "command": "s3x.cut",
+          "when": "view == s3xExplorer && (viewItem == object || viewItem == prefix)",
+          "group": "3_actions@4"
+        },
+        {
+          "command": "s3x.paste",
+          "when": "view == s3xExplorer && (viewItem == bucket || viewItem == prefix)",
+          "group": "3_actions@5"
         },
         {
           "command": "s3x.move",
           "when": "view == s3xExplorer && viewItem == object",
-          "group": "3_actions@4"
+          "group": "3_actions@6"
         },
         {
           "command": "s3x.delete",
@@ -250,7 +317,12 @@
         {
           "command": "s3x.presign",
           "when": "view == s3xExplorer && viewItem == object",
-          "group": "5_url"
+          "group": "5_url@1"
+        },
+        {
+          "command": "s3x.publicUrl",
+          "when": "view == s3xExplorer && viewItem == object",
+          "group": "5_url@2"
         },
         {
           "command": "s3x.previewMedia",
@@ -270,10 +342,6 @@
       ],
       "commandPalette": [
         {
-          "command": "s3x.search",
-          "when": "config.s3x.endpointUrl != ''"
-        },
-        {
           "command": "s3x.configure"
         },
         {
@@ -288,7 +356,32 @@
           "when": "config.s3x.endpointUrl != ''"
         }
       ]
-    }
+    },
+    "keybindings": [
+      {
+        "command": "s3x.filterTree",
+        "key": "ctrl+f",
+        "mac": "cmd+f",
+        "when": "focusedView == s3xExplorer"
+      },
+      {
+        "command": "s3x.clearFilter",
+        "key": "escape",
+        "when": "focusedView == s3xExplorer && s3x.filterActive"
+      },
+      {
+        "command": "s3x.pasteUpload",
+        "key": "ctrl+v",
+        "mac": "cmd+v",
+        "when": "focusedView == s3xExplorer"
+      },
+      {
+        "command": "s3x.pasteUpload",
+        "key": "ctrl+shift+v",
+        "mac": "cmd+shift+v",
+        "when": "focusedView == s3xExplorer"
+      }
+    ]
   },
   "scripts": {
     "vscode:prepublish": "npm run esbuild-base -- --minify",

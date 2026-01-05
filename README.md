@@ -2,6 +2,17 @@
 
 A powerful VS Code extension for browsing and managing S3-compatible storage, specifically designed to work seamlessly with **Cloudflare R2**, AWS S3, MinIO, and other S3-compatible services.
 
+## 🚀 Quick Highlights
+
+- 📁 **Tree View** - Browse buckets and objects like a local file system
+- ✏️ **Inline Editing** - Open and edit S3 objects directly in VS Code
+- 📋 **Paste Upload** - Copy any files and paste with Ctrl/Cmd+V (supports images, documents, videos, etc.)
+- 🔗 **URL Generation** - Presigned URLs and public URLs with custom domains
+- 🎨 **Media Preview** - Built-in viewer for images, videos, and audio
+- ⚡ **Smart Upload** - Template-based file naming with drag & drop support
+- 🔍 **Search** - Fast prefix search and content filtering
+- 🛡️ **Reliable** - Automatic retry, caching, and progress tracking
+
 ## ✨ Features
 
 ### 🗂️ File Explorer Interface
@@ -9,6 +20,7 @@ A powerful VS Code extension for browsing and managing S3-compatible storage, sp
 - **Tree View**: Browse buckets and objects like a local file system
 - **Pagination**: Efficient loading with "Load more..." for large buckets
 - **Icons & Metadata**: File type icons with size and modification date
+- **Tree Filtering**: Real-time fuzzy filtering with Ctrl/Cmd+F (filters buckets, folders, and files)
 - **Search**: Server-side prefix search and client-side content filtering
 
 ### 📝 Inline Editing
@@ -21,14 +33,24 @@ A powerful VS Code extension for browsing and managing S3-compatible storage, sp
 ### 🔄 File Operations
 
 - **Upload**: Drag & drop files or use context menu
+- **Paste Upload**: Copy any files (images, PDFs, videos, documents) and paste directly with Ctrl/Cmd+V
+  - Supports all file formats from file manager
+  - Auto-detects image formats (PNG, JPEG, GIF, TIFF, BMP) from screenshots
+  - Batch upload multiple files at once
+  - Smart file naming with templates
 - **Download**: Save objects to local filesystem
-- **CRUD Operations**: Create folders, rename, delete, copy, move
+- **Drag & Drop Move**: Drag files/folders within tree to move between locations
+- **CRUD Operations**: Create folders, rename, delete, copy, cut, paste, move
 - **Bulk Operations**: Multi-select support with progress tracking
 - **Multipart Uploads**: Efficient handling of large files (>100MB)
 
 ### 🔗 Advanced Features
 
 - **Presigned URLs**: Generate temporary shareable links with custom expiry
+- **Public URLs**: Generate permanent public URLs with custom domain support
+- **Custom Upload Names**: Template-based file naming with date/time variables
+- **Paste Upload Templates**: Specialized templates for clipboard image uploads
+- **Keyboard Shortcuts**: Quick actions with Ctrl/Cmd+V for paste upload
 - **Metadata Viewer**: View complete object metadata and headers
 - **Search**: Find objects by prefix or content matching
 - **Progress Tracking**: Real-time progress for all operations
@@ -68,7 +90,19 @@ Open VS Code settings (`Ctrl/Cmd + ,`) and configure:
   "s3x.region": "us-east-1",
 
   // Optional: Max file size for direct editing (default: 10MB)
-  "s3x.maxPreviewSizeBytes": 10485760
+  "s3x.maxPreviewSizeBytes": 10485760,
+
+  // Optional: Custom domain for public URLs (e.g., CDN)
+  "s3x.customDomain": "https://cdn.example.com",
+
+  // Optional: Include bucket name in public URLs (default: true)
+  "s3x.includeBucketInPublicUrl": true,
+
+  // Optional: Template for uploaded file names (default: ${fileName}${extName})
+  "s3x.uploadFileNameTemplate": "${fileName}-${date}${extName}",
+
+  // Optional: Template for pasted image file names (default: image-${dateTime}.${ext})
+  "s3x.pasteFileNameTemplate": "screenshot-${dateTime}.${ext}"
 }
 ```
 
@@ -133,7 +167,18 @@ https://<account-id>.<jurisdiction>.r2.cloudflarestorage.com
 
 - **Right-click** bucket/folder → "Upload File" or "Upload Folder"
 - **Drag & drop** files from your file system into the tree
-- **Progress tracking** shows upload status
+- **Paste upload** - Copy any files to clipboard, focus tree, press Ctrl/Cmd+V
+  - **From file manager**: Copy files (any format) → Paste upload
+  - **From screenshots**: Take screenshot → Paste upload (auto-detects format)
+  - **Multiple files**: Select and copy multiple files → Batch paste upload
+- **Progress tracking** shows upload status for each file
+
+#### Moving Files/Folders
+
+- **Drag & drop** files or folders within the tree to move them
+- **Cut & paste** - Right-click → "Cut", then right-click destination → "Paste"
+- **Move command** - Right-click object → "Move" to select destination
+- **Bulk move** - Select multiple items and move them together
 
 #### Creating Folders
 
@@ -145,10 +190,11 @@ https://<account-id>.<jurisdiction>.r2.cloudflarestorage.com
 - **Right-click** object → "Download"
 - Choose save location
 
-#### Searching
+#### Searching & Filtering
 
-- **Command Palette** → "S3: Search in Bucket"
-- Choose **prefix search** (server-side, faster) or **contains search** (client-side)
+- **Tree Filtering** - Press **Ctrl/Cmd+F** to filter the tree view in real-time
+  - Fuzzy matching across bucket names, folder paths, and file names
+  - Press **Escape** to clear the filter
 
 ### Advanced Features
 
@@ -157,6 +203,118 @@ https://<account-id>.<jurisdiction>.r2.cloudflarestorage.com
 1. Right-click object → "Generate Presigned URL"
 2. Choose expiry time (15 minutes to 7 days)
 3. URL automatically copied to clipboard
+
+#### Public URLs
+
+1. Right-click object → "Generate Public URL"
+2. URL automatically copied to clipboard (permanent, no expiry)
+3. Uses custom domain if configured in `s3x.customDomain`
+4. Bucket name inclusion controlled by `s3x.includeBucketInPublicUrl`
+
+#### Custom Upload File Names
+
+Configure `s3x.uploadFileNameTemplate` to automatically rename files during upload:
+
+**Available Variables:**
+
+- `${fileName}` - Original file name without extension
+- `${extName}` - File extension with dot (e.g., `.jpg`)
+- `${date}` - Current date in YYYY-MM-DD format
+- `${dateTime}` - Current date and time in YYYY-MM-DD-HH-MM-SS format
+
+**Examples:**
+
+- `${fileName}-${date}${extName}` → `photo-2025-12-14.jpg`
+- `${dateTime}-${fileName}${extName}` → `2025-12-14-10-30-45-photo.jpg`
+- `${date}/${fileName}${extName}` → `2025-12-14/photo.jpg`
+
+#### Paste Upload
+
+**Quick file upload from clipboard** - perfect for screenshots, documents, and quick sharing:
+
+##### Supported Content Types
+
+1. **File Objects** (Highest Priority) - Any file format
+   - Copy files from file manager (Windows Explorer, Finder, etc.)
+   - Supports: PDF, DOCX, XLSX, ZIP, MP4, MP3, images, code files, etc.
+   - Batch upload: Select and copy multiple files at once
+   - Preserves original file names and extensions
+
+2. **Image Data** - Auto-detected formats
+   - Screenshots (Win+Shift+S, Cmd+Shift+4)
+   - Copied images from browsers or image editors
+   - Formats: PNG, JPEG, GIF, TIFF, BMP
+   - Auto-detects and preserves original format
+
+3. **File Paths** - Text containing valid file paths
+   - Copy file path from address bar or terminal
+   - Automatically detects and uploads the file
+
+4. **Text Content** - Plain text
+   - Prompts for filename
+   - Saves as text file
+
+##### How to Use
+
+**Method 1: Copy Files from File Manager (Recommended)**
+```
+1. Select one or more files in Windows Explorer/Finder
+2. Press Ctrl+C (Windows) or Cmd+C (macOS)
+3. Focus S3/R2 Explorer tree view
+4. Right-click destination folder → "Paste Upload"
+   OR press Ctrl+V / Cmd+V
+5. All files uploaded with original names
+```
+
+**Method 2: Screenshot Upload**
+```
+1. Take screenshot (Win+Shift+S or Cmd+Shift+4)
+2. Focus S3/R2 Explorer tree view
+3. Right-click destination folder → "Paste Upload"
+   OR press Ctrl+V / Cmd+V
+4. Image uploaded with auto-detected format (e.g., screenshot-2025-12-18-15-30-45.jpg)
+```
+
+**Method 3: Copy File Path**
+```
+1. Copy file path to clipboard
+2. Focus S3/R2 Explorer tree view
+3. Right-click destination folder → "Paste Upload"
+4. File uploaded from the path
+```
+
+##### Configure Paste Image Naming
+
+For screenshots and image data, configure `s3x.pasteFileNameTemplate`:
+
+**Available Variables:**
+
+- `${date}` - Current date in YYYY-MM-DD format
+- `${dateTime}` - Current date and time in YYYY-MM-DD-HH-MM-SS format
+- `${timestamp}` - Unix timestamp (e.g., `1702567890`)
+- `${ext}` - Auto-detected file extension (png, jpg, gif, bmp, tiff)
+
+**Examples:**
+
+- `image-${dateTime}.${ext}` → `image-2025-12-18-15-30-45.jpg` (default)
+- `screenshot-${date}.${ext}` → `screenshot-2025-12-18.png`
+- `${timestamp}.${ext}` → `1702567890.gif`
+- `screenshots/${dateTime}.${ext}` → `screenshots/2025-12-18-15-30-45.png`
+
+##### Keyboard Shortcuts
+
+- **Ctrl+V** / **Cmd+V** - Paste upload when tree view is focused
+- **Ctrl+Shift+V** / **Cmd+Shift+V** - Alternative paste upload shortcut
+
+##### Platform Support
+
+| Platform | File Objects | Image Data | File Paths | Text |
+|----------|--------------|------------|------------|------|
+| Windows  | ✅           | ✅         | ✅         | ✅   |
+| macOS    | ✅           | ✅         | ✅         | ✅   |
+| Linux    | ⚠️           | ⚠️         | ✅         | ✅   |
+
+⚠️ Linux: File objects and image data detection not yet supported. Use file paths or drag & drop instead.
 
 #### Object Metadata
 
@@ -170,37 +328,62 @@ https://<account-id>.<jurisdiction>.r2.cloudflarestorage.com
 
 ## ⚙️ Configuration Reference
 
-| Setting                   | Description                | Default       | R2 Required |
-| ------------------------- | -------------------------- | ------------- | ----------- |
-| `s3x.endpointUrl`         | S3-compatible endpoint URL | `""`          | ✅          |
-| `s3x.accessKeyId`         | Access Key ID              | `""`          | ✅          |
-| `s3x.secretAccessKey`     | Secret Access Key          | `""`          | ✅          |
-| `s3x.forcePathStyle`      | Use path-style URLs        | `true`        | ✅          |
-| `s3x.region`              | AWS region for SigV4       | `"us-east-1"` | ⚠️          |
-| `s3x.maxPreviewSizeBytes` | Max file size for editing  | `10485760`    | ❌          |
+| Setting                          | Description                      | Default                   | R2 Required |
+| -------------------------------- | -------------------------------- | ------------------------- | ----------- |
+| `s3x.endpointUrl`                | S3-compatible endpoint URL       | `""`                      | ✅          |
+| `s3x.accessKeyId`                | Access Key ID                    | `""`                      | ✅          |
+| `s3x.secretAccessKey`            | Secret Access Key                | `""`                      | ✅          |
+| `s3x.forcePathStyle`             | Use path-style URLs              | `true`                    | ✅          |
+| `s3x.region`                     | AWS region for SigV4             | `"us-east-1"`             | ⚠️          |
+| `s3x.maxPreviewSizeBytes`        | Max file size for editing        | `10485760` (10MB)         | ❌          |
+| `s3x.customDomain`               | Custom domain for public URLs    | `""`                      | ❌          |
+| `s3x.includeBucketInPublicUrl`   | Include bucket in public URLs    | `true`                    | ❌          |
+| `s3x.uploadFileNameTemplate`     | Template for uploaded file names | `"${fileName}${extName}"` | ❌          |
+| `s3x.pasteFileNameTemplate` | Template for pasted image names  | `"image-${dateTime}.${ext}"` | ❌          |
 
 ⚠️ **Note**: R2 works with any region, but `us-east-1` is recommended.
 
 ## 🔧 Commands
 
-| Command                        | Description                          | Shortcut |
-| ------------------------------ | ------------------------------------ | -------- |
-| `S3: Configure S3/R2 Settings` | Open configuration wizard            |          |
-| `S3: Search in Bucket`         | Search objects by prefix/content     |          |
-| `S3: Refresh`                  | Refresh tree view                    |          |
-| `S3: Run Smoke Test`           | Test connection and basic operations |          |
+| Command                        | Description                          | Shortcut   |
+| ------------------------------ | ------------------------------------ | ---------- |
+| `S3: Configure S3/R2 Settings` | Open configuration wizard            |            |
+| `S3: S3/R2 Setup Wizard`       | Step-by-step setup wizard            |            |
+| `S3: Filter Tree View`         | Filter tree by name (fuzzy match)    | Ctrl/Cmd+F |
+| `S3: Clear Filter`             | Clear active tree filter             | Escape     |
+| `S3: Refresh`                  | Refresh tree view                    |            |
+| `S3: Force Refresh All`        | Clear cache and refresh all          |            |
+| `S3: Run Smoke Test`           | Test connection and basic operations |            |
+| `S3: Paste Upload`             | Upload image from clipboard          | Ctrl/Cmd+V |
+
+## ⌨️ Keyboard Shortcuts
+
+| Shortcut                           | Action                            | Context                     |
+| ---------------------------------- | --------------------------------- | --------------------------- |
+| **Ctrl+F** / **Cmd+F**             | Filter tree view                  | S3/R2 Explorer tree focused |
+| **Escape**                         | Clear tree filter                 | S3/R2 Explorer tree focused |
+| **Ctrl+V** / **Cmd+V**             | Paste upload image from clipboard | S3/R2 Explorer tree focused |
+| **Ctrl+Shift+V** / **Cmd+Shift+V** | Paste upload (alternative)        | S3/R2 Explorer tree focused |
 
 ### Context Menu Commands
 
 - **New Folder** - Create a new folder/prefix
-- **Upload File** - Upload single or multiple files
+- **Upload File** - Upload single or multiple files (with template-based naming)
 - **Upload Folder** - Upload entire directory (recursive)
+- **Paste Upload** - Upload any files from clipboard (Ctrl/Cmd+V)
+  - Supports all file formats from file manager
+  - Auto-detects image formats from screenshots
+  - Batch upload multiple files
 - **Download** - Download object to local file
 - **Rename** - Rename object or folder
-- **Copy** - Copy object to another location
-- **Move** - Move object to another location
+- **Copy** - Copy object to clipboard for later paste
+- **Cut** - Cut object to clipboard for move operation
+- **Paste** - Paste copied/cut object to current location
+- **Move** - Move object to another location (with destination picker)
 - **Delete** - Delete object or folder
-- **Generate Presigned URL** - Create shareable link
+- **Generate Presigned URL** - Create temporary shareable link with expiry
+- **Generate Public URL** - Create permanent public URL (with custom domain support)
+- **Preview Media** - Preview images, videos, and audio files
 - **Show Object Metadata** - View detailed metadata
 
 ## 🔒 Security Notes

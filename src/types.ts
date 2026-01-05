@@ -7,6 +7,10 @@ export interface S3Config {
   secretAccessKey: string;
   forcePathStyle: boolean;
   maxPreviewSizeBytes: number;
+  customDomain?: string;
+  includeBucketInPublicUrl: boolean;
+  uploadFileNameTemplate: string;
+  pasteFileNameTemplate: string;
 }
 
 export interface S3Object {
@@ -44,12 +48,6 @@ export interface CacheEntry {
 
 export interface ProgressReporter {
   report(value: { message?: string; increment?: number }): void;
-}
-
-export interface BulkOperation {
-  type: "delete" | "copy" | "move";
-  items: TreeNode[];
-  target?: TreeNode;
 }
 
 export interface TreeNode {

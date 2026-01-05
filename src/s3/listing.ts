@@ -28,10 +28,23 @@ export async function listBuckets(): Promise<S3Bucket[]> {
         creationDate: bucket.CreationDate,
       }));
     } catch (error: any) {
+      const statusCode = error.$metadata?.httpStatusCode || error.statusCode;
+      const errorMsg = error.message || error.code || error.name || 'Unknown error';
+      const statusMsg = statusCode ? ` (HTTP ${statusCode})` : '';
+
+      if (statusCode === 404) {
+        throw new S3Error(
+          `Endpoint not found (HTTP 404). Please check your s3x.endpointUrl setting.`,
+          error.code,
+          statusCode,
+          false
+        );
+      }
+
       throw new S3Error(
-        `Failed to list buckets: ${error.message}`,
+        `Failed to list buckets: ${errorMsg}${statusMsg}`,
         error.code,
-        error.$metadata?.httpStatusCode,
+        statusCode,
         S3Error.isRetryable(error)
       );
     }
@@ -107,65 +120,78 @@ export async function listObjects(
   });
 }
 
-export async function listAllObjects(
+export async function listAllObjectsRecursive(
   bucket: string,
   prefix?: string,
   maxObjects?: number
 ): Promise<S3Object[]> {
-  const allObjects: S3Object[] = [];
-  let continuationToken: string | undefined;
-  let totalFetched = 0;
+  return withRetry(async () => {
+    const client = getS3Client();
+    const allObjects: S3Object[] = [];
+    let continuationToken: string | undefined;
+    let totalFetched = 0;
 
-  do {
-    const batchSize = maxObjects
-      ? Math.min(MAX_KEYS_PER_REQUEST, maxObjects - totalFetched)
-      : MAX_KEYS_PER_REQUEST;
+    do {
+      const batchSize = maxObjects
+        ? Math.min(MAX_KEYS_PER_REQUEST, maxObjects - totalFetched)
+        : MAX_KEYS_PER_REQUEST;
 
-    const result = await listObjects(
-      bucket,
-      prefix,
-      continuationToken,
-      batchSize
-    );
+      const input: ListObjectsV2CommandInput = {
+        Bucket: bucket,
+        MaxKeys: batchSize,
+        // Note: No Delimiter - this allows recursive listing
+        ContinuationToken: continuationToken,
+      };
 
-    allObjects.push(...result.objects);
-    totalFetched += result.objects.length;
-    continuationToken = result.continuationToken;
+      if (prefix) {
+        input.Prefix = prefix;
+      }
 
-    // Stop if we've reached the max objects limit
-    if (maxObjects && totalFetched >= maxObjects) {
-      break;
-    }
-  } while (continuationToken);
+      try {
+        const response: ListObjectsV2CommandOutput = await client.send(
+          new ListObjectsV2Command(input)
+        );
 
-  return allObjects;
-}
+        // Parse all objects (including nested ones)
+        const objects: S3Object[] = (response.Contents || [])
+          .filter((obj) => obj.Key !== prefix) // Exclude the prefix itself if it exists as an object
+          .map((obj) => ({
+            key: obj.Key!,
+            size: obj.Size,
+            lastModified: obj.LastModified,
+            etag: obj.ETag,
+            storageClass: obj.StorageClass,
+          }));
 
-export async function searchObjects(
-  bucket: string,
-  searchPrefix?: string,
-  contains?: string,
-  maxResults: number = 1000
-): Promise<S3Object[]> {
-  let allObjects: S3Object[];
+        allObjects.push(...objects);
+        totalFetched += objects.length;
+        continuationToken = response.NextContinuationToken;
 
-  if (searchPrefix) {
-    // Use server-side prefix filtering
-    allObjects = await listAllObjects(bucket, searchPrefix, maxResults);
-  } else {
-    // Get all objects in bucket (up to maxResults)
-    allObjects = await listAllObjects(bucket, undefined, maxResults);
-  }
+        // Stop if we've reached the max objects limit
+        if (maxObjects && totalFetched >= maxObjects) {
+          break;
+        }
+      } catch (error: any) {
+        if (error.code === "NoSuchBucket") {
+          throw new S3Error(
+            `Bucket '${bucket}' does not exist`,
+            error.code,
+            error.$metadata?.httpStatusCode,
+            false
+          );
+        }
 
-  // Apply client-side "contains" filter if specified
-  if (contains) {
-    const lowerContains = contains.toLowerCase();
-    allObjects = allObjects.filter((obj) =>
-      obj.key.toLowerCase().includes(lowerContains)
-    );
-  }
+        throw new S3Error(
+          `Failed to list objects in bucket '${bucket}': ${error.message}`,
+          error.code,
+          error.$metadata?.httpStatusCode,
+          S3Error.isRetryable(error)
+        );
+      }
+    } while (continuationToken);
 
-  return allObjects;
+    return allObjects;
+  });
 }
 
 export function getObjectDisplayName(key: string, prefix?: string): string {
